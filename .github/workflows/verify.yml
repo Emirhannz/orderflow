@@ -40,7 +40,6 @@ jobs:
       ORDERFLOW_VERIFY_DB: Host=127.0.0.1;Port=5432;Database=fulfillment_verify;Username=orderflow;Password=orderflow-ci-db
       ORDERFLOW_VERIFY_WAREHOUSE_DB: Host=127.0.0.1;Port=5432;Database=fulfillment_verify_warehouse;Username=orderflow;Password=orderflow-ci-db
       ORDERFLOW_TEST_WAREHOUSE: '1'
-      ORDERFLOW_VERIFY_LOGS: ${{ runner.temp }}/orderflow-logs
       Operator__Username: operator
       Operator__Password: orderflow-ci-operator
       Intake__WebKey: orderflow-ci-web
@@ -64,7 +63,8 @@ jobs:
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          mkdir -p "$ORDERFLOW_VERIFY_LOGS"
+          mkdir -p "$RUNNER_TEMP/orderflow-logs"
+          printf 'ORDERFLOW_VERIFY_LOGS=%s\n' "$RUNNER_TEMP/orderflow-logs" >> "$GITHUB_ENV"
           for database in fulfillment_warehouse fulfillment_verify fulfillment_verify_warehouse; do
             docker exec "$POSTGRES_CONTAINER" createdb -U orderflow "$database"
           done
