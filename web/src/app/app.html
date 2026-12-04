@@ -1,6 +1,19 @@
-<main>
-  <h1>Orderflow</h1>
-  <p>Sipariş ve stok operasyonları</p>
-  <p class="connection" role="status">Yerel API · {{ apiStatus() }}</p>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" routerLink="/orders"><span aria-hidden="true">OF</span> Orderflow</a>
+    @if (session.operator(); as operator) {
+      <nav aria-label="Çalışma alanı">
+        <a routerLink="/orders" routerLinkActive="current" ariaCurrentWhenActive="page">Siparişler</a>
+        <a routerLink="/inventory" routerLinkActive="current" ariaCurrentWhenActive="page">Stok</a>
+      </nav>
+      <div class="account">
+        <span>{{ operator.username }}</span>
+        <button class="quiet" (click)="logout()">Çıkış</button>
+      </div>
+    }
+  </div>
+</header>
+<main class="workspace">
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   <router-outlet />
 </main>

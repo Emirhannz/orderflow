@@ -1,0 +1,125 @@
+<a class="back-link" routerLink="/orders">← Sipariş kuyruğu</a>
+@if (order.hasValue()) {
+  @let current = order.value();
+  <div class="page-heading">
+    <div>
+      <p class="metadata">{{ channels[current.channel] }} · {{ current.createdAt | date:'dd MMM yyyy HH:mm' }}</p>
+      <h1>{{ current.externalOrderId }}</h1>
+    </div>
+    <span class="badge" [attr.data-state]="current.state">{{ labels[current.state] }}</span>
+  </div>
+  @if (error()) { <p role="alert" class="notice error">{{ error() }}</p> }
+  @if (result()) { <p role="status" class="notice success">{{ result() }}</p> }
+  <div class="detail-grid">
+    <section class="panel">
+      <div class="panel-heading">
+        <h2>Sipariş kalemleri</h2>
+        @if (current.state === 'WaitingStock' && current.assessedAt) {
+          <p>Son değerlendirme {{ current.assessedAt | date:'HH:mm:ss' }}</p>
+        }
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th scope="col">Ürün</th><th scope="col">Talep</th>
+            @if (current.state === 'WaitingStock') {
+              <th scope="col">Ayrılabilir</th><th scope="col">Eksik</th>
+            } @else {
+              <th scope="col">Rezervasyon</th>
+            }
+          </tr></thead>
+          <tbody>
+            @for (line of current.lines; track line.sku) {
+              <tr>
+                <td>{{ line.product }} <small>{{ line.sku }}</small></td><td>{{ line.quantity }}</td>
+                @if (current.state === 'WaitingStock') {
+                  <td>{{ line.availableAtAssessment }}</td>
+                  <td [class.shortage]="(line.shortage ?? 0) > 0">{{ line.shortage }}</td>
+                } @else {
+                  <td>
+                    @if (line.reservation; as reservation) {
+                      {{ reservation.quantity }} · {{ reservationLabels[reservation.state] }}
+                    } @else { — }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+    @if (current.state === 'WaitingStock' || current.state === 'Reserved') {
+      <section class="panel panel-content">
+        <h2>İşlemler</h2>
+        <div class="actions">
+          @if (current.state === 'WaitingStock') {
+            <button class="primary" [disabled]="busy()" (click)="act('reserve')">Tekrar değerlendir</button>
+          } @else {
+            @if (current.warehouseEnabled) {
+              <button class="primary" [disabled]="busy()" (click)="dispatch('send')">Depoya gönder</button>
+              <button [disabled]="busy()" (click)="act('ship')">Sevki onayla</button>
+            } @else {
+              <button class="primary" [disabled]="busy()" (click)="act('ship')">Sevki onayla</button>
+            }
+          }
+        </div>
+        <form class="cancel-form" novalidate (submit)="cancel($event)">
+          <label for="reason">İptal gerekçesi</label>
+          <textarea id="reason" rows="3" [formField]="cancelForm.reason"></textarea>
+          @if (cancelForm.reason().touched()) {
+            @for (issue of cancelForm.reason().errors(); track issue.kind) {
+              <small class="error">{{ issue.message }}</small>
+            }
+          }
+          <button class="danger" [disabled]="busy() || cancelForm().submitting()">Siparişi iptal et</button>
+        </form>
+      </section>
+    }
+  </div>
+  @if (current.dispatch; as shipment) {
+    <section class="panel timeline" aria-label="Depo gönderimi">
+      <div class="panel-heading page-heading shipment-heading">
+        <h2>Depo gönderimi</h2>
+        <span class="badge" [attr.data-state]="shipment.state">{{ dispatchLabels[shipment.state] }}</span>
+      </div>
+      <div class="panel-content">
+        <p>Gönderim kimliği <code>{{ shipment.id }}</code></p>
+        @if (shipment.warehouseReference) {
+          <p>Depo onayı <strong>{{ shipment.warehouseReference }}</strong></p>
+        }
+        @if (shipment.nextAttemptAt) {
+          <p>Sonraki deneme {{ shipment.nextAttemptAt | date:'HH:mm:ss' }}</p>
+        }
+        @if (shipment.state === 'NeedsReview') {
+          <p>Sevk doğrulanana kadar stok rezervasyonu korunuyor.</p>
+          <button [disabled]="busy() || !current.warehouseEnabled" (click)="dispatch('retry', shipment.id)">
+            Aynı referansla tekrar dene
+          </button>
+        }
+        @if (shipment.attempts.length) {
+          <ol>
+            @for (attempt of shipment.attempts; track $index) {
+              <li>{{ attemptLabels[attempt.result] ?? attempt.result }} · {{ attempt.startedAt | date:'HH:mm:ss' }}</li>
+            }
+          </ol>
+        }
+      </div>
+    </section>
+  }
+  <section class="panel timeline">
+    <div class="panel-heading"><h2>İşlem geçmişi</h2></div>
+    <ol>
+      @for (entry of current.events; track $index) {
+        <li>
+          <strong>{{ entry.message }}</strong>
+          <small>{{ entry.actor }} · {{ entry.at | date:'dd MMM HH:mm:ss' }}</small>
+        </li>
+      }
+    </ol>
+  </section>
+} @else if (order.error()) {
+  <h1>Sipariş açılamadı</h1>
+  <p role="alert" class="error">Kayıt bulunamadı veya API şu anda yanıt vermiyor.</p>
+} @else {
+  <p role="status">Sipariş yükleniyor.</p>
+}

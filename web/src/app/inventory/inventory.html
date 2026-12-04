@@ -1,0 +1,92 @@
+<div class="page-heading"><h1>Depo stoğu</h1><button (click)="products.reload(); movements.reload()">Yenile</button></div>
+<div class="detail-grid">
+  <section class="panel table-scroll" aria-label="Ürün bakiyeleri">
+    @if (products.hasValue()) {
+      <table>
+        <thead><tr><th scope="col">Ürün</th><th scope="col">Fiziksel</th><th scope="col">Ayrılmış</th><th scope="col">Kullanılabilir</th></tr></thead>
+        <tbody>
+          @for (stock of products.value(); track stock.sku) {
+            <tr [class.selected-row]="selected() === stock.sku">
+              <td><button class="text-button" (click)="selected.set(stock.sku)" [attr.aria-pressed]="selected() === stock.sku">
+                {{ stock.product }} <small>{{ stock.sku }}</small>
+              </button></td>
+              <td>{{ stock.physical }}</td><td>{{ stock.reserved }}</td><td><strong>{{ stock.available }}</strong></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else if (products.error()) {
+      <p class="pad error" role="alert">Stok bakiyeleri yüklenemedi.</p>
+    } @else {
+      <p class="pad" role="status">Stok bakiyeleri yükleniyor.</p>
+    }
+  </section>
+  <section class="panel panel-content">
+    <h2>Stok girişi</h2>
+    <form novalidate (submit)="save($event)">
+      <label for="product">Ürün</label>
+      <div #origin>
+        <input id="product" #trigger #combobox="ngCombobox" ngCombobox autocomplete="off"
+          [value]="search()" (valueChange)="changeSearch($event)" [(expanded)]="expanded"
+          (click)="expanded.set(true)" placeholder="Kod veya ürün adı">
+      </div>
+      <ng-template [cdkConnectedOverlay]="{origin, usePopover: 'inline', matchWidth: true}"
+        [cdkConnectedOverlayOpen]="expanded()" (overlayOutsideClick)="expanded.set(false)">
+        <ng-template ngComboboxPopup [combobox]="combobox">
+          <div class="sku-popup" ngListbox #list="ngListbox" ngComboboxWidget
+            focusMode="activedescendant" selectionMode="explicit" [tabindex]="-1"
+            [activeDescendant]="list.activeDescendant()" [(value)]="options"
+            (click)="choose(trigger)" (keydown.enter)="choose(trigger)" aria-label="Ürün seçenekleri">
+            @for (stock of choices(); track stock.sku) {
+              <div class="sku-option" ngOption [value]="stock.sku" [label]="stock.product">{{ stock.sku }} · {{ stock.product }}</div>
+            } @empty {
+              <span class="pad">Ürün bulunamadı.</span>
+            }
+          </div>
+        </ng-template>
+      </ng-template>
+      @if (receiptForm.sku().touched()) {
+        @for (issue of receiptForm.sku().errors(); track issue.kind) { <small class="error">{{ issue.message }}</small> }
+      }
+      <label for="quantity">Miktar</label>
+      <input id="quantity" type="number" [formField]="receiptForm.quantity">
+      @if (receiptForm.quantity().touched()) {
+        @for (issue of receiptForm.quantity().errors(); track issue.kind) { <small class="error">{{ issue.message }}</small> }
+      }
+      <label for="reference">Teslimat referansı</label>
+      <input id="reference" [formField]="receiptForm.reference">
+      @if (receiptForm.reference().touched()) {
+        @for (issue of receiptForm.reference().errors(); track issue.kind) { <small class="error">{{ issue.message }}</small> }
+      }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (status()) { <p class="success" role="status">{{ status() }}</p> }
+      <button class="primary" [disabled]="receiptForm().submitting()">Stok girişini kaydet</button>
+    </form>
+  </section>
+</div>
+@if (selected()) {
+  <section class="panel timeline">
+    <div class="panel-heading"><h2>{{ selected() }} stok hareketleri</h2></div>
+    @if (movements.hasValue()) {
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">İşlem</th><th scope="col">Fiziksel fark</th><th scope="col">Ayrılmış fark</th><th scope="col">Kaynak</th><th scope="col">Zaman</th></tr></thead>
+        <tbody>
+          @for (entry of movements.value(); track entry.id) {
+            <tr>
+              <td>{{ labels[entry.kind] ?? entry.kind }}</td><td>{{ entry.physicalDelta }}</td><td>{{ entry.reservedDelta }}</td>
+              <td>
+                @if (entry.orderId) { <a [routerLink]="['/orders', entry.orderId]">Siparişi aç</a> }
+                @else { {{ entry.receiptReference ?? entry.actor }} }
+              </td>
+              <td>{{ entry.at | date:'dd MMM HH:mm:ss' }}</td>
+            </tr>
+          } @empty { <tr><td colspan="5" class="empty">Bu ürün için hareket yok.</td></tr> }
+        </tbody>
+      </table></div>
+    } @else if (movements.error()) {
+      <p class="pad error" role="alert">Stok hareketleri yüklenemedi.</p>
+    } @else {
+      <p class="pad" role="status">Stok hareketleri yükleniyor.</p>
+    }
+  </section>
+}

@@ -1,22 +1,24 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Session } from './core/session';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
   selector: 'app-root',
-  styleUrl: './app.scss',
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly apiStatus = signal('Kontrol ediliyor');
+  protected readonly session = inject(Session);
+  private readonly router = inject(Router);
+  protected readonly error = signal('');
 
-  constructor() {
-    inject(HttpClient)
-      .get('/api/health', { responseType: 'text', timeout: 5000 })
-      .subscribe({
-        next: (response) => this.apiStatus.set(response === 'Healthy' ? 'Bağlı' : 'Yanıt doğrulanamadı'),
-        error: () => this.apiStatus.set('Bağlantı kurulamadı'),
-      });
+  protected async logout(): Promise<void> {
+    try {
+      await this.session.logout();
+      this.error.set('');
+      await this.router.navigateByUrl('/login');
+    } catch {
+      this.error.set('Oturum kapatılamadı.');
+    }
   }
 }

@@ -1,23 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { Session } from './core/session';
 
-describe('App', () => {
-  it('shows a connected status after the API reports healthy', () => {
-    TestBed.configureTestingModule({
-      imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
-    });
-
+describe('Orderflow workspace', () => {
+  it('shows the operations navigation for a signed-in operator', () => {
+    TestBed.configureTestingModule({ imports: [App], providers: [provideHttpClient(), provideRouter([])] });
     const fixture = TestBed.createComponent(App);
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/health').flush('Healthy');
+    TestBed.inject(Session).operator.set({ username: 'operator' });
     fixture.detectChanges();
-
     const page: HTMLElement = fixture.nativeElement;
-    expect(page.querySelector('[role="status"]')?.textContent).toContain('Bağlı');
-    http.verify();
+    expect(page.querySelector('nav')?.textContent).toContain('Siparişler');
+    expect(page.querySelector('nav')?.textContent).toContain('Stok');
   });
 });

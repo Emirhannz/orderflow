@@ -1,0 +1,56 @@
+<div class="page-heading">
+  <h1>Sipariş kuyruğu</h1>
+  <button (click)="orders.reload()">Yenile</button>
+</div>
+<form class="panel filters" (submit)="filter($event)">
+  <div><label for="state-filter">Durum</label>
+    <select id="state-filter" name="state">
+      <option value="">Tümü</option>
+      <option value="WaitingStock">Stok bekliyor</option>
+      <option value="Reserved">Stok ayrıldı</option>
+      <option value="DispatchPending">Depo onayı bekleniyor</option>
+      <option value="Shipped">Sevk edildi</option>
+      <option value="Cancelled">İptal edildi</option>
+    </select>
+  </div>
+  <div><label for="channel-filter">Kanal</label>
+    <select id="channel-filter" name="channel">
+      <option value="">Tümü</option>
+      <option value="Web">Web mağazası</option>
+      <option value="Marketplace">Pazaryeri</option>
+    </select>
+  </div>
+  <label>Ürün kodu <input name="sku" maxlength="32" placeholder="UCL-10"></label>
+  <button class="primary">Filtrele</button>
+</form>
+<section class="panel table-scroll" aria-label="Siparişler">
+  @if (orders.error()) {
+    <p role="alert" class="pad error">Siparişler yüklenemedi. Filtreleri kontrol edin veya yeniden deneyin.</p>
+  } @else if (orders.hasValue()) {
+    @let result = orders.value();
+    <table>
+      <thead><tr><th scope="col">Sipariş</th><th scope="col">Kanal</th><th scope="col">Durum</th><th scope="col">Alınma zamanı</th></tr></thead>
+      <tbody>
+        @for (order of result.items; track order.id) {
+          <tr>
+            <td><a [routerLink]="['/orders', order.id]">{{ order.externalOrderId }}</a></td>
+            <td>{{ channels[order.channel] }}</td>
+            <td><span class="badge" [attr.data-state]="order.state">{{ labels[order.state] }}</span></td>
+            <td>{{ order.createdAt | date:'dd MMM yyyy HH:mm' }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4" class="empty">Bu filtrelerle eşleşen sipariş yok.</td></tr>
+        }
+      </tbody>
+    </table>
+    @if (result.page > 1 || result.hasNext) {
+      <div class="pagination">
+        <button [disabled]="result.page === 1" (click)="page.set(result.page - 1)">Önceki</button>
+        <span>Sayfa {{ result.page }}</span>
+        <button [disabled]="!result.hasNext" (click)="page.set(result.page + 1)">Sonraki</button>
+      </div>
+    }
+  } @else {
+    <p class="pad" role="status">Siparişler yükleniyor.</p>
+  }
+</section>

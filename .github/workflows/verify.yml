@@ -1,0 +1,114 @@
+name: Verify order handling
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orderflow-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: orderflow
+          POSTGRES_PASSWORD: orderflow-ci-db
+          POSTGRES_DB: fulfillment_desk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orderflow -d fulfillment_desk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      Logging__LogLevel__Default: Warning
+      ConnectionStrings__Orderflow: Host=127.0.0.1;Port=5432;Database=fulfillment_desk;Username=orderflow;Password=orderflow-ci-db
+      ConnectionStrings__Warehouse: Host=127.0.0.1;Port=5432;Database=fulfillment_warehouse;Username=orderflow;Password=orderflow-ci-db
+      ORDERFLOW_TEST_CONNECTION: Host=127.0.0.1;Port=5432;Username=orderflow;Password=orderflow-ci-db
+      ORDERFLOW_VERIFY_DB: Host=127.0.0.1;Port=5432;Database=fulfillment_verify;Username=orderflow;Password=orderflow-ci-db
+      ORDERFLOW_VERIFY_WAREHOUSE_DB: Host=127.0.0.1;Port=5432;Database=fulfillment_verify_warehouse;Username=orderflow;Password=orderflow-ci-db
+      ORDERFLOW_TEST_WAREHOUSE: '1'
+      ORDERFLOW_VERIFY_LOGS: ${{ runner.temp }}/orderflow-logs
+      Operator__Username: operator
+      Operator__Password: orderflow-ci-operator
+      Intake__WebKey: orderflow-ci-web
+      Intake__MarketplaceKey: orderflow-ci-marketplace
+      Warehouse__Key: orderflow-ci-warehouse
+      Simulator__FirstReplyDelayMs: '5000'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Prepare isolated scenario databases
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          mkdir -p "$ORDERFLOW_VERIFY_LOGS"
+          for database in fulfillment_warehouse fulfillment_verify fulfillment_verify_warehouse; do
+            docker exec "$POSTGRES_CONTAINER" createdb -U orderflow "$database"
+          done
+
+      - name: Verify inventory transactions
+        run: |
+          dotnet build Orderflow.slnx
+          dotnet test Orderflow.slnx --no-build
+
+      - name: Build and test Angular
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npm test -- --watch=false
+          npx playwright install --with-deps chromium
+
+      - name: Verify operator workflows in Chromium
+        run: |
+          ./scripts/dev-local.sh --warehouse > "$ORDERFLOW_VERIFY_LOGS/browser-services.log" 2>&1 &
+          services=$!
+          trap 'kill "$services" 2>/dev/null || true; wait "$services" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl -fsS http://127.0.0.1:4200/api/health >/dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:5272/health >/dev/null 2>&1; then
+              break
+            fi
+            kill -0 "$services"
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4200/api/health
+          curl -fsS http://127.0.0.1:5272/health
+          npm --prefix web run test:e2e
+
+      - name: Verify dispatch recovery and warehouse outage
+        run: node scripts/verify-warehouse.mjs
+
+      - name: Upload verification diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orderflow-verification
+          path: |
+            ${{ runner.temp }}/orderflow-logs
+            web/test-results
+            web/playwright-report
+          retention-days: 7

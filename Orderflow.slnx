@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Orderflow.Api/Orderflow.Api.csproj" />
+  <Project Path="tests/Orderflow.Tests/Orderflow.Tests.csproj" />
+  <Project Path="src/Orderflow.Warehouse/Orderflow.Warehouse.csproj" />
+  <Project Path="src/Orderflow.WarehouseContract/Orderflow.WarehouseContract.csproj" />
+</Solution>

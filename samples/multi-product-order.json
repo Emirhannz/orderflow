@@ -1,0 +1,7 @@
+{
+  "orderNumber": "WEB-MULTI",
+  "lines": [
+    { "sku": "UCL-10", "quantity": 2 },
+    { "sku": "GZL-20", "quantity": 1 }
+  ]
+}
